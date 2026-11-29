@@ -9,6 +9,14 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 192.168.1.5
+    - 172.30.33.0/24
+  ip_ban_enabled: true
+  login_attempts_threshold: 5
+
 #telegram_bot:
 #  - platform: webhooks
 #    url: !secret FQDN
@@ -169,9 +177,10 @@ template:
             0
           {% endif %}
 
-      # Living Room: 4-ton geothermal heat pump + aux heat strip below 15 °F outdoor temp.
-      # Estimates: 3200 W heating (~COP 4 w/ loop pump + blower), 7700 W w/ extreme-cold aux,
-      # 2500 W cooling (~EER 19), 300 W fan-only, 10 W standby.
+      # Living Room: 4-ton two-stage geothermal heat pump + aux heat strip below 15 °F outdoor temp.
+      # Empirically calibrated against BGE Opower hourly meter data (Nov 25-27, 2026; 42h, R^2=0.986):
+      # 3020 W Stage 1 heating (delta < 2.5 °F), 3730 W Stage 2 heating (delta >= 2.5 °F),
+      # 7700 W w/ extreme-cold aux (< 15 °F est.), 2500 W cooling (est.), 200 W fan-only, 10 W standby.
       - name: Living Room Geothermal Power
         unique_id: living_room_geothermal_power
         unit_of_measurement: W
@@ -186,19 +195,32 @@ template:
             {% set action = state_attr('climate.living_room_living_room', 'hvac_action') %}
             {% set fan = state_attr('climate.living_room_living_room', 'fan_mode') %}
             {% set out_temp = state_attr('weather.forecast_home', 'temperature') | float(50) %}
+            {% set cur_temp = state_attr('climate.living_room_living_room', 'current_temperature') | float(0) %}
+            {% set tgt_low = state_attr('climate.living_room_living_room', 'target_temp_low') %}
+            {% set tgt_single = state_attr('climate.living_room_living_room', 'temperature') %}
+            {% set heat_tgt = (tgt_low if tgt_low is not none else tgt_single) | float(cur_temp) %}
+            {% set heat_delta = heat_tgt - cur_temp %}
             {% if action == 'heating' %}
-              {{ 7700 if out_temp < 15 else 3200 }}
+              {% if out_temp < 15 %}
+                7700
+              {% elif heat_delta >= 2.5 %}
+                3730
+              {% else %}
+                3020
+              {% endif %}
             {% elif action == 'cooling' %}
               2500
             {% elif action == 'fan' or fan == 'on' %}
-              300
+              200
             {% else %}
               10
             {% endif %}
           {% endif %}
 
       # Master Bedroom: 1.5-ton geothermal heat pump + aux heat strip below 15 °F outdoor temp.
-      # Estimates: 1250 W heating, 3250 W w/ extreme-cold aux, 950 W cooling, 120 W fan-only, 8 W standby.
+      # Proportionally scaled from calibrated Living Room 4-ton ratios (1.5 / 4.0 = 0.375):
+      # 1130 W Stage 1 heating, 1400 W Stage 2 heating, 3250 W w/ extreme-cold aux,
+      # 950 W cooling (est.), 80 W fan-only, 8 W standby.
       - name: Master Bedroom Geothermal Power
         unique_id: master_bedroom_geothermal_power
         unit_of_measurement: W
@@ -213,12 +235,23 @@ template:
             {% set action = state_attr('climate.main_bedroom_master_bedroom', 'hvac_action') %}
             {% set fan = state_attr('climate.main_bedroom_master_bedroom', 'fan_mode') %}
             {% set out_temp = state_attr('weather.forecast_home', 'temperature') | float(50) %}
+            {% set cur_temp = state_attr('climate.main_bedroom_master_bedroom', 'current_temperature') | float(0) %}
+            {% set tgt_low = state_attr('climate.main_bedroom_master_bedroom', 'target_temp_low') %}
+            {% set tgt_single = state_attr('climate.main_bedroom_master_bedroom', 'temperature') %}
+            {% set heat_tgt = (tgt_low if tgt_low is not none else tgt_single) | float(cur_temp) %}
+            {% set heat_delta = heat_tgt - cur_temp %}
             {% if action == 'heating' %}
-              {{ 3250 if out_temp < 15 else 1250 }}
+              {% if out_temp < 15 %}
+                3250
+              {% elif heat_delta >= 2.5 %}
+                1400
+              {% else %}
+                1130
+              {% endif %}
             {% elif action == 'cooling' %}
               950
             {% elif action == 'fan' or fan == 'on' %}
-              120
+              80
             {% else %}
               8
             {% endif %}

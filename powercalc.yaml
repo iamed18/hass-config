@@ -8,88 +8,103 @@ discovery:
 sensors:
   - create_group: House Lighting
     entities:
-      # Lutron Caseta dimmers
+      # Lutron Caseta interior dimmers
+      # Calibrated against BGE Opower hourly meter data (Nov 25-27, 2026; 42h, R^2=0.986):
+      # Interior 100% + corner_lamp = 334 W measured (scaled 1.11x); gamma_curve: 1.8 fits sub-linear LED dimming.
       - entity_id: light.kitchen_main_lights
         standby_power: 0.4
         linear:
-          min_power: 6
-          max_power: 54
+          min_power: 4.5
+          max_power: 60
+          gamma_curve: 1.8
       - entity_id: light.kitchen_island_pendants
         standby_power: 0.4
         linear:
-          min_power: 3
-          max_power: 27
+          min_power: 2.5
+          max_power: 30
+          gamma_curve: 1.8
       - entity_id: light.kitchen_under_cabinet
         standby_power: 0.4
         linear:
-          min_power: 2
-          max_power: 18
+          min_power: 1.5
+          max_power: 20
+          gamma_curve: 1.8
       - entity_id: light.kitchen_display_cabinet
         standby_power: 0.4
         linear:
-          min_power: 1.5
-          max_power: 12
+          min_power: 1.0
+          max_power: 13.5
+          gamma_curve: 1.8
       - entity_id: light.family_room_main_lights
+        standby_power: 0.4
+        linear:
+          min_power: 4.5
+          max_power: 60
+          gamma_curve: 1.8
+      - entity_id: light.front_foyer_chandelier
+        standby_power: 0.4
+        linear:
+          min_power: 3.0
+          max_power: 40
+          gamma_curve: 1.8
+      - entity_id: light.living_room_fireplace
+        standby_power: 0.4
+        linear:
+          min_power: 2.0
+          max_power: 26.5
+          gamma_curve: 1.8
+      - entity_id: light.living_room_nook
+        standby_power: 0.4
+        linear:
+          min_power: 1.5
+          max_power: 20
+          gamma_curve: 1.8
+      - entity_id: light.office_spot_lights
+        standby_power: 0.4
+        linear:
+          min_power: 3.0
+          max_power: 40
+          gamma_curve: 1.8
+      - entity_id: light.garage_entry_sconces
+        standby_power: 0.4
+        linear:
+          min_power: 1.5
+          max_power: 20
+          gamma_curve: 1.8
+
+      # Lutron Caseta exterior dimmers
+      # Calibrated against BGE Opower (Nov 25-27, 2026): 417 W @ 100% (w/ flaming_lamps), 221 W @ 50% (linear).
+      - entity_id: light.exterior_driveway_light
+        standby_power: 0.4
+        linear:
+          min_power: 9
+          max_power: 72
+      - entity_id: light.exterior_back_patio_flood
+        standby_power: 0.4
+        linear:
+          min_power: 12
+          max_power: 95
+      - entity_id: light.exterior_south_yard_flood
+        standby_power: 0.4
+        linear:
+          min_power: 12
+          max_power: 95
+      - entity_id: light.exterior_deck_light
         standby_power: 0.4
         linear:
           min_power: 6
           max_power: 54
-      - entity_id: light.front_foyer_chandelier
-        standby_power: 0.4
-        linear:
-          min_power: 4
-          max_power: 36
-      - entity_id: light.living_room_fireplace
-        standby_power: 0.4
-        linear:
-          min_power: 3
-          max_power: 24
-      - entity_id: light.living_room_nook
-        standby_power: 0.4
-        linear:
-          min_power: 2
-          max_power: 18
-      - entity_id: light.office_spot_lights
-        standby_power: 0.4
-        linear:
-          min_power: 4
-          max_power: 36
-      - entity_id: light.garage_entry_sconces
-        standby_power: 0.4
-        linear:
-          min_power: 2
-          max_power: 18
-      - entity_id: light.exterior_driveway_light
-        standby_power: 0.4
-        linear:
-          min_power: 3
-          max_power: 24
-      - entity_id: light.exterior_back_patio_flood
-        standby_power: 0.4
-        linear:
-          min_power: 4
-          max_power: 32
-      - entity_id: light.exterior_south_yard_flood
-        standby_power: 0.4
-        linear:
-          min_power: 4
-          max_power: 32
-      - entity_id: light.exterior_deck_light
-        standby_power: 0.4
-        linear:
-          min_power: 2
-          max_power: 18
       - entity_id: light.exterior_patio_path_lights
         standby_power: 0.4
         linear:
-          min_power: 3
-          max_power: 24
+          min_power: 9
+          max_power: 72
 
       # Lutron Caseta wall switch
       - entity_id: switch.exterior_flaming_lamps
         standby_power: 0.4
         fixed:
-          power: 12
+          power: 32
 
       # Kasa smart-plug lighting loads
       - entity_id: switch.corner_lamp
@@ -129,30 +144,32 @@ sensors:
         standby_power: 0.5
         fixed:
           power: 155
+      # Speaker standby/active values aligned with Powercalc Profile Library (library.powercalc.nl):
+      # Sonos Beam Gen 2 (120V: 6.0 W idle), SYMFONISK Bookshelf (2.6 W idle), Google Nest Mini (1.7 W idle, 3.7 W max).
       - entity_id: media_player.family_room
         name: Family Room Sonos Beam
-        standby_power: 3.6
+        standby_power: 6.0
         fixed:
           states_power:
-            playing: 12.5
-            paused: 4.0
-            idle: 3.6
+            playing: 14.0
+            paused: 6.4
+            idle: 6.0
       - entity_id: media_player.kitchen
         name: Kitchen Sonos
-        standby_power: 2.4
+        standby_power: 2.6
         fixed:
           states_power:
             playing: 7.5
-            paused: 2.6
-            idle: 2.4
+            paused: 2.8
+            idle: 2.6
       - entity_id: media_player.living_room
         name: Living Room Sonos
-        standby_power: 2.4
+        standby_power: 2.6
         fixed:
           states_power:
             playing: 7.5
-            paused: 2.6
-            idle: 2.4
+            paused: 2.8
+            idle: 2.6
       - entity_id: media_player.unnamed_room
         name: Sonos Roam 2
         standby_power: 1.2
@@ -166,7 +183,7 @@ sensors:
         standby_power: 1.7
         fixed:
           states_power:
-            playing: 4.2
+            playing: 3.7
             paused: 1.9
             idle: 1.7
             "off": 1.7
@@ -205,6 +222,9 @@ sensors:
         fixed:
           power: 5.0
 
+  # Note: Total unoccupied whole-house baseload measured 649 +/- 43 W across 42h (Nov 25-27, 2026).
+  # Only IT/network is modeled here; refrigerators, water heater, and other unmonitored standby loads
+  # remain in HA Energy Dashboard "Untracked consumption" (~580 W avg) so categories stay accurate.
   - create_group: Always-On IT and Network
     entities:
       - entity_id: sensor.churchstor_cpu_utilization_total
