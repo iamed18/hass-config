@@ -11,21 +11,6 @@
     metadata: {}
     data: {}
   mode: single
-- id: '1732252444364'
-  alias: Cloudflare DNS Update
-  description: ''
-  triggers:
-  - trigger: homeassistant
-    event: start
-  - trigger: state
-    entity_id:
-    - sensor.myip
-  conditions: []
-  actions:
-  - action: cloudflare.update_records
-    metadata: {}
-    data: {}
-  mode: single
 - id: '1732253083966'
   alias: Evening Driveway Lights
   description: ''
@@ -233,34 +218,6 @@
 
         '
   mode: single
-- id: '1752458798501'
-  alias: 'Dehumidifier: AM Turn Off '
-  description: ''
-  triggers:
-  - trigger: time
-    at: 05:00:00
-  conditions: []
-  actions:
-  - action: switch.turn_off
-    metadata: {}
-    data: {}
-    target:
-      entity_id: switch.dehumidifier_2
-  mode: single
-- id: '1752458912099'
-  alias: 'Dehumidifier: PM Turn On'
-  description: ''
-  triggers:
-  - trigger: time
-    at: '21:45:00'
-  conditions: []
-  actions:
-  - action: switch.turn_on
-    metadata: {}
-    data: {}
-    target:
-      entity_id: switch.dehumidifier_2
-  mode: single
 - id: '1755586424225'
   alias: Stop Cars Charging AM
   description: Stop charging at 7:00 AM for any car currently charging at home
@@ -297,29 +254,6 @@
       target:
         entity_id: switch.vendetta_charge
       continue_on_error: true
-  mode: single
-- id: '1771382915027'
-  alias: SSL Renewal
-  description: Renew Let's Encrypt certificate when expiring within 21 days or invalid
-  triggers:
-  - trigger: time
-    at: 03:00:00
-  conditions:
-  - condition: template
-    value_template: >-
-      {{ not state_attr('sensor.ha_thephysicist_us_cert_expiry', 'is_valid')
-         or (as_datetime(states('sensor.ha_thephysicist_us_cert_expiry')) - now()).days < 21 }}
-  actions:
-  - action: hassio.addon_start
-    metadata: {}
-    data:
-      addon: core_letsencrypt
-  - delay:
-      minutes: 3
-  - action: hassio.addon_restart
-    metadata: {}
-    data:
-      addon: core_nginx_proxy
   mode: single
 - id: '1795140001001'
   alias: Everyone Left Home Auto-Off
@@ -496,3 +430,168 @@
       data:
         notification_icon: mdi:navigation-variant
   mode: single
+- id: '1795478003000'
+  alias: Floor Heat Schedule
+  description: >-
+    Manage Schluter floorheat around Laura's Pixel 11 Pro alarm, overnight outdoor temp (< 62 F),
+    BGE TOU weekends/holidays, and evening/nightly setpoints
+  triggers:
+  - trigger: time
+    at: sensor.laura_floorheat_preheat_time
+    id: morning_preheat
+  - trigger: time
+    at: '07:30:00'
+    id: morning_730
+  - trigger: state
+    entity_id:
+    - person.laura
+    - device_tracker.vendetta_location
+    from: home
+    for:
+      minutes: 2
+    id: weekday_morning_left
+  - trigger: time
+    at: '13:00:00'
+    id: weekend_afternoon_1300
+  - trigger: time
+    at: '19:00:00'
+    id: evening_warmup
+  - trigger: time
+    at: '21:30:00'
+    id: night_setback
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: morning_preheat
+      - condition: state
+        entity_id: person.laura
+        state: home
+      - condition: state
+        entity_id: binary_sensor.overnight_temp_below_62
+        state: 'on'
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 80
+    - conditions:
+      - condition: trigger
+        id: morning_730
+      - condition: state
+        entity_id: binary_sensor.bge_weekend_or_holiday
+        state: 'off'
+      - condition: template
+        value_template: "{{ state_attr('climate.floorheat', 'temperature') | float(0) > 66 }}"
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 66
+    - conditions:
+      - condition: trigger
+        id: weekday_morning_left
+      - condition: state
+        entity_id: binary_sensor.bge_weekend_or_holiday
+        state: 'off'
+      - condition: time
+        after: '03:00:00'
+        before: '07:30:00'
+      - condition: template
+        value_template: "{{ state_attr('climate.floorheat', 'temperature') | float(0) > 66 }}"
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 66
+    - conditions:
+      - condition: trigger
+        id: morning_730
+      - condition: state
+        entity_id: binary_sensor.bge_weekend_or_holiday
+        state: 'on'
+      - condition: state
+        entity_id: person.laura
+        state: home
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.overnight_temp_below_62
+          state: 'on'
+        - condition: template
+          value_template: "{{ state_attr('weather.forecast_home', 'temperature') | float(99) < 62 }}"
+      - condition: template
+        value_template: >-
+          {% set raw = states('sensor.pixel_11_pro_next_alarm') %}
+          {% if raw not in ['unavailable', 'unknown', 'none', ''] %}
+            {% set dt = as_datetime(raw) %}
+            {% if dt is not none %}
+              {% set secs = (dt - now()).total_seconds() %}
+              {{ not (0 < secs <= 3600) }}
+            {% else %}
+              true
+            {% endif %}
+          {% else %}
+            true
+          {% endif %}
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 76
+    - conditions:
+      - condition: trigger
+        id: weekend_afternoon_1300
+      - condition: state
+        entity_id: binary_sensor.bge_weekend_or_holiday
+        state: 'on'
+      - condition: template
+        value_template: "{{ state_attr('climate.floorheat', 'temperature') | float(0) > 66 }}"
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 66
+    - conditions:
+      - condition: trigger
+        id: evening_warmup
+      - condition: state
+        entity_id: person.laura
+        state: home
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.overnight_temp_below_62
+          state: 'on'
+        - condition: template
+          value_template: "{{ state_attr('weather.forecast_home', 'temperature') | float(99) < 62 }}"
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 76
+    - conditions:
+      - condition: trigger
+        id: night_setback
+      sequence:
+      - action: climate.set_temperature
+        metadata: {}
+        target:
+          entity_id: climate.floorheat
+        data:
+          temperature: 62
+  mode: queued
+  max: 5

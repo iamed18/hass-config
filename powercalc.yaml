@@ -139,21 +139,13 @@ sensors:
 
   - create_group: Media and Speakers
     entities:
-      - entity_id: media_player.family_room_tv_3
-        name: Family Room OLED TV
-        standby_power: 0.5
-        fixed:
-          power: 155
-      # Speaker standby/active values aligned with Powercalc Profile Library (library.powercalc.nl):
-      # Sonos Beam Gen 2 (120V: 6.0 W idle), SYMFONISK Bookshelf (2.6 W idle), Google Nest Mini (1.7 W idle, 3.7 W max).
-      - entity_id: media_player.family_room
-        name: Family Room Sonos Beam
-        standby_power: 6.0
-        fixed:
-          states_power:
-            playing: 14.0
-            paused: 6.4
-            idle: 6.0
+      # Hardware-metered KP125M smart plug covering Family Room OLED TV, Sonos Beam, and console gear
+      - entity_id: switch.christmas_tree
+        name: Media Console
+        power_sensor_id: sensor.christmas_tree_current_consumption
+        force_energy_sensor_creation: true
+      # Non-console speaker standby/active values aligned with Powercalc Profile Library (library.powercalc.nl):
+      # SYMFONISK Bookshelf (2.6 W idle), Google Nest Mini (1.7 W idle, 3.7 W max).
       - entity_id: media_player.kitchen
         name: Kitchen Sonos
         standby_power: 2.6
@@ -205,11 +197,13 @@ sensors:
             pause: 5
             end: 3
             power_off: 0.5
+      # Verified against BGE Opower (Nov 29-30, 2026): Delicate Cold predicted 0.165 kWh vs ~0.167 kWh measured;
+      # Delicate Dry measured 2586 +/- 101 W while running (2.37 kWh cycle).
       - entity_id: sensor.dryer_current_status
         name: LG Electric Dryer
         fixed:
           states_power:
-            running: 2600
+            running: 2580
             cooling: 220
             wrinkle_care: 120
             initial: 15
@@ -222,17 +216,14 @@ sensors:
         fixed:
           power: 5.0
 
-  # Note: Total unoccupied whole-house baseload measured 649 +/- 43 W across 42h (Nov 25-27, 2026).
-  # Only IT/network is modeled here; refrigerators, water heater, and other unmonitored standby loads
-  # remain in HA Energy Dashboard "Untracked consumption" (~580 W avg) so categories stay accurate.
+  # Always-On IT and Network rack via Infra Plug (uses live KP125M W when online, falls back to
+  # 58 W empirically observed Nov 29 baseline when TP-Link KLAP auth is unavailable).
+  # Note: Total unoccupied whole-house baseload measured 649 +/- 43 W across 42h (Nov 25-27, 2026);
+  # refrigerators, water heater, and other unmonitored loads remain in HA "Untracked consumption".
   - create_group: Always-On IT and Network
     entities:
-      - entity_id: sensor.churchstor_cpu_utilization_total
-        name: ChurchStor Synology NAS
+      - entity_id: switch.office_infra_plug
+        name: Infra Plug IT Rack
+        standby_power: 0
         fixed:
-          power: "{{ (15.0 + (states('sensor.churchstor_cpu_utilization_total') | float(5) * 0.07)) | round(1) }}"
-      - name: Home Assistant and Network Baseline
-        unique_id: pc_hass_network_baseline
-        daily_fixed_energy:
-          value: 30
-          unit_of_measurement: W
+          power: "{{ states('sensor.office_infra_plug_current_consumption') | float(58.0) | round(1) }}"

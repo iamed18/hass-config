@@ -18,6 +18,7 @@ access_token.txt
 .cache/
 .ha_run.lock
 .HA_VERSION
+.schluter.conf
 .shopping_list.json
 deps/
 tts/

@@ -9,13 +9,17 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
-http:
-  use_x_forwarded_for: true
-  trusted_proxies:
-    - 192.168.1.5
-    - 172.30.33.0/24
-  ip_ban_enabled: true
-  login_attempts_threshold: 5
+schluter:
+  username: !secret SCHLUTER_EMAIL
+  password: !secret SCHLUTER_PASSWORD
+
+#http:
+#  use_x_forwarded_for: true
+#  trusted_proxies:
+#    - 192.168.1.5
+#    - 172.30.33.0/24
+#  ip_ban_enabled: true
+#  login_attempts_threshold: 5
 
 #telegram_bot:
 #  - platform: webhooks
@@ -138,6 +142,16 @@ sensor:
     max_sub_interval:
       minutes: 5
 
+  - platform: integration
+    source: sensor.main_bathroom_heated_floor_power
+    name: Main Bathroom Heated Floor Energy
+    unique_id: main_bathroom_heated_floor_energy
+    unit_prefix: k
+    round: 3
+    method: left
+    max_sub_interval:
+      minutes: 5
+
 template:
   - sensor:
       # Wall-side AC power (V * A) from TeslaMate while charging at Home.
@@ -178,8 +192,8 @@ template:
           {% endif %}
 
       # Living Room: 4-ton two-stage geothermal heat pump + aux heat strip below 15 °F outdoor temp.
-      # Empirically calibrated against BGE Opower hourly meter data (Nov 25-27, 2026; 42h, R^2=0.986):
-      # 3020 W Stage 1 heating (delta < 2.5 °F), 3730 W Stage 2 heating (delta >= 2.5 °F),
+      # Empirically calibrated against BGE Opower hourly meter data (Nov 25-27 & Nov 30-Dec 1, 2026):
+      # 2850 W Stage 1 heating (delta < 2.5 °F), 3730 W Stage 2 heating (delta >= 2.5 °F),
       # 7700 W w/ extreme-cold aux (< 15 °F est.), 2500 W cooling (est.), 200 W fan-only, 10 W standby.
       - name: Living Room Geothermal Power
         unique_id: living_room_geothermal_power
@@ -206,7 +220,7 @@ template:
               {% elif heat_delta >= 2.5 %}
                 3730
               {% else %}
-                3020
+                2850
               {% endif %}
             {% elif action == 'cooling' %}
               2500
@@ -219,7 +233,7 @@ template:
 
       # Master Bedroom: 1.5-ton geothermal heat pump + aux heat strip below 15 °F outdoor temp.
       # Proportionally scaled from calibrated Living Room 4-ton ratios (1.5 / 4.0 = 0.375):
-      # 1130 W Stage 1 heating, 1400 W Stage 2 heating, 3250 W w/ extreme-cold aux,
+      # 1070 W Stage 1 heating, 1400 W Stage 2 heating, 3250 W w/ extreme-cold aux,
       # 950 W cooling (est.), 80 W fan-only, 8 W standby.
       - name: Master Bedroom Geothermal Power
         unique_id: master_bedroom_geothermal_power
@@ -246,7 +260,7 @@ template:
               {% elif heat_delta >= 2.5 %}
                 1400
               {% else %}
-                1130
+                1070
               {% endif %}
             {% elif action == 'cooling' %}
               950
@@ -256,3 +270,126 @@ template:
               8
             {% endif %}
           {% endif %}
+
+      # Main Bathroom Heated Floor (Schluter DITRA-HEAT resistive mat).
+      # Empirically calibrated against BGE Opower across 4 overnight heating hours (Nov 30-Dec 1, 2026;
+      # R^2=0.995, RMSE=0.049 kWh): 846 +/- 55 W -> 850 W active heating, 2 W thermostat standby.
+      - name: Main Bathroom Heated Floor Power
+        unique_id: main_bathroom_heated_floor_power
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        icon: mdi:heating-coil
+        state: >-
+          {% set mode = states('climate.floorheat') %}
+          {% if mode in ['unavailable', 'unknown'] %}
+            0
+          {% elif state_attr('climate.floorheat', 'hvac_action') == 'heating' %}
+            850
+          {% else %}
+            2
+          {% endif %}
+
+      # Morning pre-heat time: 1 hour before Laura's Pixel 11 Pro alarm when scheduled 4:00-10:00 AM.
+      - name: Laura Floorheat Preheat Time
+        unique_id: laura_floorheat_preheat_time
+        device_class: timestamp
+        icon: mdi:alarm
+        state: >-
+          {% set raw = states('sensor.pixel_11_pro_next_alarm') %}
+          {% if raw not in ['unavailable', 'unknown', 'none', ''] %}
+            {% set dt = as_datetime(raw) %}
+            {% if dt is not none %}
+              {% set local = dt | as_local %}
+              {% if local.hour >= 4 and (local.hour < 10 or (local.hour == 10 and local.minute == 0)) %}
+                {{ (local - timedelta(hours=1)).isoformat() }}
+              {% else %}
+                {{ none }}
+              {% endif %}
+            {% else %}
+              {{ none }}
+            {% endif %}
+          {% else %}
+            {{ none }}
+          {% endif %}
+
+  # Nightly latch: turns on if outdoor temp is < 62 F at 9:30 PM or drops below 62 F overnight.
+  - trigger:
+      - trigger: time
+        at: "21:30:00"
+        id: reset
+      - trigger: numeric_state
+        entity_id: weather.forecast_home
+        attribute: temperature
+        below: 62
+        id: cold_drop
+      - trigger: homeassistant
+        event: start
+        id: init
+      - trigger: event
+        event_type: event_template_reloaded
+        id: init
+    binary_sensor:
+      - name: Overnight Temp Below 62
+        unique_id: overnight_temp_below_62
+        device_class: cold
+        icon: mdi:thermometer-chevron-down
+        state: >-
+          {% set t = state_attr('weather.forecast_home', 'temperature') %}
+          {% set is_cold = t is number and t < 62 %}
+          {% if trigger.id == 'reset' %}
+            {{ is_cold }}
+          {% elif trigger.id == 'init' %}
+            {{ this.state == 'on' or is_cold }}
+          {% else %}
+            true
+          {% endif %}
+
+  # Weekends and the 6 BGE Time-of-Use observed holidays (Sat -> Fri, Sun -> Mon).
+  - binary_sensor:
+      - name: BGE Weekend or Holiday
+        unique_id: bge_weekend_or_holiday
+        icon: mdi:calendar-star
+        state: >-
+          {% set d = now().date() %}
+          {% set m = d.month %}
+          {% set day = d.day %}
+          {% set wd = d.weekday() %}
+          {% set is_weekend = wd >= 5 %}
+          {% set is_new_years = (m == 1 and day == 1)
+             or (m == 12 and day == 31 and wd == 4)
+             or (m == 1 and day == 2 and wd == 0) %}
+          {% set is_memorial = (m == 5 and wd == 0 and day >= 25) %}
+          {% set is_independence = (m == 7 and day == 4)
+             or (m == 7 and day == 3 and wd == 4)
+             or (m == 7 and day == 5 and wd == 0) %}
+          {% set is_labor = (m == 9 and wd == 0 and day <= 7) %}
+          {% set is_thanksgiving = (m == 11 and wd == 3 and 22 <= day <= 28) %}
+          {% set is_christmas = (m == 12 and day == 25)
+             or (m == 12 and day == 24 and wd == 4)
+             or (m == 12 and day == 26 and wd == 0) %}
+          {{ is_weekend or is_new_years or is_memorial or is_independence
+             or is_labor or is_thanksgiving or is_christmas }}
+        attributes:
+          reason: >-
+            {% set d = now().date() %}
+            {% set m = d.month %}
+            {% set day = d.day %}
+            {% set wd = d.weekday() %}
+            {% if (m == 1 and day == 1) or (m == 12 and day == 31 and wd == 4) or (m == 1 and day == 2 and wd == 0) %}
+              New Year's Day
+            {% elif m == 5 and wd == 0 and day >= 25 %}
+              Memorial Day
+            {% elif (m == 7 and day == 4) or (m == 7 and day == 3 and wd == 4) or (m == 7 and day == 5 and wd == 0) %}
+              Independence Day
+            {% elif m == 9 and wd == 0 and day <= 7 %}
+              Labor Day
+            {% elif m == 11 and wd == 3 and 22 <= day <= 28 %}
+              Thanksgiving Day
+            {% elif (m == 12 and day == 25) or (m == 12 and day == 24 and wd == 4) or (m == 12 and day == 26 and wd == 0) %}
+              Christmas Day
+            {% elif wd >= 5 %}
+              Weekend
+            {% else %}
+              Workday
+            {% endif %}
