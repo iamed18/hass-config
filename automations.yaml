@@ -534,7 +534,7 @@
             {% set dt = as_datetime(raw) %}
             {% if dt is not none %}
               {% set secs = (dt - now()).total_seconds() %}
-              {{ not (0 < secs <= 3600) }}
+              {{ not (0 < secs <= 7200) }}
             {% else %}
               true
             {% endif %}
@@ -595,3 +595,24 @@
           temperature: 62
   mode: queued
   max: 5
+- id: '1795478004000'
+  alias: Restart HA Core if Floorheat Unavailable Before Preheat
+  description: >-
+    Restart Home Assistant Core 15 minutes before Laura's morning floorheat preheat
+    if climate.floorheat is unavailable (recovers expired Schluter cloud session)
+  triggers:
+  - trigger: time
+    at:
+      entity_id: sensor.laura_floorheat_preheat_time
+      offset: '-00:15:00'
+  conditions:
+  - condition: state
+    entity_id: climate.floorheat
+    state:
+    - unavailable
+    - unknown
+  actions:
+  - action: homeassistant.restart
+    metadata: {}
+    data: {}
+  mode: single

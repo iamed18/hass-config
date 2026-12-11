@@ -290,7 +290,7 @@ template:
             2
           {% endif %}
 
-      # Morning pre-heat time: 1 hour before Laura's Pixel 11 Pro alarm when scheduled 4:00-10:00 AM.
+      # Morning pre-heat time: 2 hours before Laura's Pixel 11 Pro alarm when scheduled 4:00-10:00 AM.
       - name: Laura Floorheat Preheat Time
         unique_id: laura_floorheat_preheat_time
         device_class: timestamp
@@ -302,7 +302,7 @@ template:
             {% if dt is not none %}
               {% set local = dt | as_local %}
               {% if local.hour >= 4 and (local.hour < 10 or (local.hour == 10 and local.minute == 0)) %}
-                {{ (local - timedelta(hours=1)).isoformat() }}
+                {{ (local - timedelta(hours=2)).isoformat() }}
               {% else %}
                 {{ none }}
               {% endif %}
