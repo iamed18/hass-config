@@ -220,11 +220,18 @@
   mode: single
 - id: '1755586424225'
   alias: Stop Cars Charging AM
-  description: Stop charging at 7:00 AM for any car currently charging at home
+  description: Stop charging at 7:00 AM on weekdays for any car currently charging at home
   triggers:
   - trigger: time
     at: 07:00:00
-  conditions: []
+  conditions:
+  - condition: time
+    weekday:
+    - mon
+    - tue
+    - wed
+    - thu
+    - fri
   actions:
   - if:
     - condition: state
