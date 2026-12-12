@@ -220,18 +220,14 @@
   mode: single
 - id: '1755586424225'
   alias: Stop Cars Charging AM
-  description: Stop charging at 7:00 AM on weekdays for any car currently charging at home
+  description: Stop charging at 7:00 AM on BGE TOU workdays for any car currently charging at home
   triggers:
   - trigger: time
     at: 07:00:00
   conditions:
-  - condition: time
-    weekday:
-    - mon
-    - tue
-    - wed
-    - thu
-    - fri
+  - condition: state
+    entity_id: binary_sensor.bge_weekend_or_holiday
+    state: 'off'
   actions:
   - if:
     - condition: state
